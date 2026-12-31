@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>메모 연습 앱</title>
+<style>
+  body { font-family: sans-serif; max-width: 520px; margin: 40px auto; padding: 0 16px; }
+  input { width: 70%; padding: 8px; } button { padding: 8px 14px; }
+  #who { color: #555; }
+</style>
+</head>
+<body>
+<h1>메모v2</h1>
+<p id="who"></p>
+<form id="f"><input id="t" aria-label="메모 내용" maxlength="500" required> <button>저장</button></form>
+<ul id="list"></ul>
+<script>
+async function load() {
+  const memos = await (await fetch('/api/memos')).json();
+  document.getElementById('list').replaceChildren(...memos.map(m => {
+    const li = document.createElement('li');
+    li.textContent = m.text;
+    return li;
+  }));
+  const who = await (await fetch('/api/whoami')).json();
+  document.getElementById('who').textContent = '응답한 컨테이너: ' + who.container;
+}
+document.getElementById('f').onsubmit = async e => {
+  e.preventDefault();
+  const t = document.getElementById('t');
+  await fetch('/api/memos', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: t.value })
+  });
+  t.value = '';
+  load();
+};
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+# 실행: docker compose up -d --build
+# compose는 전용 네트워크를 자동으로 만들고, 아래 서비스들을 모두 넣는다.
+# 그래서 서비스 이름(traefik, app, db)이 곧 서로를 부르는 주소가 된다.
+name: devops-lab
+
+services:
+
+  # 1) 문지기: 바깥 요청을 받아 주소를 보고 알맞은 컨테이너로 넘긴다
+  traefik:
+    image: traefik:v3.8
+    command:
+      - --providers.docker=true                    # Docker를 지켜보며 컨테이너를 자동으로 찾는다
+      - --providers.docker.exposedbydefault=false  # enable=true 라벨이 붙은 것만 연결한다
+      - --entrypoints.web.address=:80              # 컨테이너 안에서 80번으로 요청을 받는다
+      - --api.insecure=true                        # 대시보드를 로그인 없이 연다 (연습용)
+      - --providers.docker.constraints=Label(`com.docker.compose.project`,`devops-lab`)
+    ports:
+      # 127.0.0.1을 붙이면 내 PC에서만 접속된다
+      - "127.0.0.1:8000:80"      # 앱으로 들어가는 문
+      - "127.0.0.1:8090:8080"    # Traefik 대시보드
+    volumes:
+      # Traefik이 컨테이너 목록을 읽으려면 Docker와 통신하는 통로가 필요하다
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  # 2) 직접 만든 앱
+  app:
+    build: ./app                 # ./app/Dockerfile로 이미지를 만든다
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/memo   # localhost가 아니라 서비스 이름 db
+      DB_USER: memo
+      DB_PASSWORD: ${DB_PASSWORD}              # .env 파일에서 읽어 온다
+    depends_on:
+      db:
+        condition: service_healthy             # DB가 준비된 뒤에 앱을 띄운다
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.app.rule=Host(`app.localhost`)          # 이 주소로 오면 app으로
+      - traefik.http.services.app.loadbalancer.server.port=8080      # 앱 컨테이너의 내부 포트
+    # ports가 없다: 앱에는 Traefik을 거쳐야만 들어갈 수 있다
+
+  # 3) 데이터베이스
+  db:
+    image: postgres:17           # 공식 이미지를 그대로 쓰므로 build가 없다
+    environment:
+      POSTGRES_DB: memo
+      POSTGRES_USER: memo
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data        # 이름 있는 볼륨
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U memo -d memo"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    # ports가 없다: 내 PC에서도 직접 접속할 수 없고, 앱만 접속한다
+
+volumes:
+  pgdata:                        # 실제 이름은 앞에 프로젝트명이 붙어 devops-lab_pgdata
