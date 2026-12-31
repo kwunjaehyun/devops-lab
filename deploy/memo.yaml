@@ -68,7 +68,7 @@ metadata:
   name: app
   namespace: memo
 spec:
-  replicas: 3                  # 항상 3개를 유지한다
+  replicas: 2                  # 항상 3개를 유지한다
   selector:
     matchLabels: { app: app }
   template:
